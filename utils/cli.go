@@ -15,6 +15,9 @@ const DefaultRSASize = 2048
 // DefaultECCurve sets the default curve for EC to P-256.
 const DefaultECCurve = "P-256"
 
+// DefaultECCurveForCA sets the default curve for EC CA keys to P-384.
+const DefaultECCurveForCA = "P-384"
+
 // GetKeyDetailsFromCLI gets the key pair algorithm, curve, and size inputs
 // from the CLI context.
 func GetKeyDetailsFromCLI(ctx *cli.Context, insecure bool, ktyKey, curveKey, sizeKey string) (string, string, int, error) {

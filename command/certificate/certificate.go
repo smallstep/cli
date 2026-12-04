@@ -21,7 +21,7 @@ of private keys.
 
 ## EXAMPLES
 
-Create a root certificate and private key using the default parameters (EC P-256 curve):
+Create a root certificate and private key using the default parameters (EC P-384 curve):
 '''
 $ step certificate create foo foo.crt foo.key --profile root-ca
 '''

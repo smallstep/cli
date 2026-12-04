@@ -783,6 +783,15 @@ func parseOrCreateKey(ctx *cli.Context) (crypto.PublicKey, crypto.Signer, error)
 		if err != nil {
 			return nil, nil, err
 		}
+		// Keys for CA certificates (the root-ca and intermediate-ca)
+		// profiles) default to the CA curve, unless a curve was
+		// explicitly requested.
+		if kty == "EC" && !ctx.IsSet("crv") && !ctx.IsSet("curve") {
+			switch ctx.String("profile") {
+			case profileRootCA, profileIntermediateCA:
+				crv = utils.DefaultECCurveForCA
+			}
+		}
 		if insecureMode { // put keyutil in insecure mode, allowing RSA keys shorter than 2048 bits
 			undoInsecure := keyutil.Insecure()
 			defer undoInsecure()
