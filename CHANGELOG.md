@@ -65,6 +65,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   (smallstep/cli#1742).
 - Fix the use of ML-DSA keys in a KMS to sign tokens, which failed with
   `unsupported key type *mldsa.PublicKey` (smallstep/cli#1742).
+- Fix the OAuth device authorization flow with Keycloak clients that enforce
+  PKCE, `step oauth --console` failed with
+  `Missing parameter: code_challenge_method` (smallstep/cli#1749).
 
 ### Security
 

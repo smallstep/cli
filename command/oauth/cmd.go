@@ -867,17 +867,27 @@ func (o *oauth) DoDeviceAuthorization() (*token, error) {
 	data.Set("client_secret", o.clientSecret)
 	data.Set("scope", o.scope)
 
-	resp, err := postForm(o.deviceAuthzEndpoint, data)
-	if err != nil {
-		return nil, errors.Wrap(err, "http failure to identify device")
-	}
-	defer resp.Body.Close()
-	b, err := io.ReadAll(resp.Body)
+	statusCode, b, err := o.identifyDevice(data)
 	if err != nil {
 		return nil, err
 	}
 
-	if resp.StatusCode >= 400 {
+	// RFC 8628 doesn't define PKCE for the device flow, but Keycloak requires
+	// it when the client enforces PKCE. Retry with a code challenge only when
+	// the server asks for one, as other servers reject the PKCE parameters,
+	// e.g. Google doesn't allow the code_verifier in the token request.
+	var usePKCE bool
+	if statusCode >= 400 && requiresCodeChallenge(b) {
+		s256 := sha256.Sum256([]byte(o.codeChallenge))
+		data.Set("code_challenge_method", "S256")
+		data.Set("code_challenge", base64.RawURLEncoding.EncodeToString(s256[:]))
+		if statusCode, b, err = o.identifyDevice(data); err != nil {
+			return nil, err
+		}
+		usePKCE = true
+	}
+
+	if statusCode >= 400 {
 		var e struct {
 			Error string
 		}
@@ -924,6 +934,9 @@ func (o *oauth) DoDeviceAuthorization() (*token, error) {
 	data.Set("client_secret", o.clientSecret)
 	data.Set("grant_type", "urn:ietf:params:oauth:grant-type:device_code")
 	data.Set("device_code", idr.DeviceCode)
+	if usePKCE {
+		data.Set("code_verifier", o.codeChallenge)
+	}
 
 	endPollIn := defaultDeviceAuthzExpiresIn
 	if idr.ExpiresIn > 0 {
@@ -949,6 +962,35 @@ func (o *oauth) DoDeviceAuthorization() (*token, error) {
 			return nil, errors.New("device authorization grant expired")
 		}
 	}
+}
+
+// identifyDevice sends the device authorization request and returns the status
+// code and the body of the response.
+func (o *oauth) identifyDevice(data url.Values) (int, []byte, error) {
+	resp, err := postForm(o.deviceAuthzEndpoint, data)
+	if err != nil {
+		return 0, nil, errors.Wrap(err, "http failure to identify device")
+	}
+	defer resp.Body.Close()
+	b, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return 0, nil, err
+	}
+	return resp.StatusCode, b, nil
+}
+
+// requiresCodeChallenge returns true if the error in a device authorization
+// response says that the PKCE parameters are missing. Keycloak responds with
+// the description "Missing parameter: code_challenge_method".
+func requiresCodeChallenge(b []byte) bool {
+	var e struct {
+		Error            string `json:"error"`
+		ErrorDescription string `json:"error_description"`
+	}
+	if err := json.Unmarshal(b, &e); err != nil {
+		return false
+	}
+	return e.Error == "invalid_request" && strings.Contains(e.ErrorDescription, "code_challenge")
 }
 
 var errHTTPToken = errors.New("bad request; token not returned")
