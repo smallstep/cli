@@ -650,6 +650,10 @@ func initAction(ctx *cli.Context) (err error) {
 	if err != nil {
 		return err
 	}
+	if root != "" && key != "" {
+		// Imported root keys are not copied to STEPPATH, so report their original location.
+		p.RootKey[0] = key
+	}
 
 	pass, err := ui.PromptPasswordGenerate("[leave empty and we'll generate one]", ui.WithRichPrompt(), ui.WithValue(password))
 	if err != nil {
