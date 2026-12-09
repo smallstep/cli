@@ -43,6 +43,20 @@ func ParseCertificate(in []byte) (*ssh.Certificate, error) {
 	return cert, nil
 }
 
+// SupportsOpenSSHPrivateKey reports whether the key can be written in the
+// OpenSSH private key format. The encoder in golang.org/x/crypto/ssh handles
+// RSA, ECDSA, Ed25519, security keys, and the hybrid ML-DSA-44 and Ed25519 key.
+// Pure ML-DSA keys have no OpenSSH key type and must be written as PKCS#8 PEM.
+func SupportsOpenSSHPrivateKey(key any) bool {
+	switch key.(type) {
+	case *rsa.PrivateKey, *ecdsa.PrivateKey, ed25519.PrivateKey, *ed25519.PrivateKey,
+		*ssh.CompositePrivateKey:
+		return true
+	default:
+		return false
+	}
+}
+
 // PublicKey returns the Go's crypto.PublicKey of an ssh.PublicKey.
 func PublicKey(key ssh.PublicKey) (crypto.PublicKey, error) {
 	_, in, ok := parseString(key.Marshal())
@@ -59,6 +73,13 @@ func PublicKey(key ssh.PublicKey) (crypto.PublicKey, error) {
 		return parseED25519(in)
 	case ssh.InsecureKeyAlgoDSA: //nolint:staticcheck // compatibility with older tooling
 		return parseDSA(in)
+	case ssh.KeyAlgoMLDSA44, ssh.KeyAlgoMLDSA65, ssh.KeyAlgoMLDSA87, ssh.KeyAlgoMLDSA44Ed25519:
+		// The ML-DSA decoder needs Go 1.27, so read the key through the
+		// interface that golang.org/x/crypto/ssh implements instead.
+		if cpk, ok := key.(ssh.CryptoPublicKey); ok {
+			return cpk.CryptoPublicKey(), nil
+		}
+		return nil, errors.Errorf("public key %s is not supported", key.Type())
 	default:
 		return nil, errors.Errorf("public key %s is not supported", key.Type())
 	}
@@ -108,6 +129,18 @@ func publicKeyTypeAndSize(key ssh.PublicKey) (string, int, error) {
 			return "", 0, err
 		}
 		size = k.Parameters.P.BitLen()
+	// The size values match go.step.sm/crypto/sshutil.FormatFingerprint. The
+	// hybrid key size is the ML-DSA-44 public key (1312 bytes) plus the Ed25519
+	// public key (32 bytes). These branches are unreachable before Go 1.27,
+	// because golang.org/x/crypto/ssh cannot produce an ML-DSA key there.
+	case ssh.KeyAlgoMLDSA44:
+		typ, size = "ML-DSA-44", 1312
+	case ssh.KeyAlgoMLDSA65:
+		typ, size = "ML-DSA-65", 1952
+	case ssh.KeyAlgoMLDSA87:
+		typ, size = "ML-DSA-87", 2592
+	case ssh.KeyAlgoMLDSA44Ed25519:
+		typ, size = "ML-DSA-44-ED25519", 1344
 	default:
 		return "", 0, errors.Errorf("public key %s is not supported", key.Type())
 	}
