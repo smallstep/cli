@@ -258,7 +258,7 @@ func certificateAction(ctx *cli.Context) error {
 		return err
 	}
 
-	kty, curve, size, err := utils.GetKeyDetailsFromCLI(ctx, insecure, "kty", "curve", "size")
+	kty, curve, size, err := utils.GetKeyDetailsFromCLI(ctx, insecure, "kty", "curve", "size", "ML-DSA-44-ED25519")
 	if err != nil {
 		return err
 	}
@@ -465,9 +465,11 @@ func certificateAction(ctx *cli.Context) error {
 	// Write files
 	if !isSign {
 		// Private key (with password unless --no-password --insecure)
-		opts := []pemutil.Options{
-			pemutil.WithOpenSSH(true),
-			pemutil.ToFile(keyFile, 0o600),
+		opts := []pemutil.Options{pemutil.ToFile(keyFile, 0o600)}
+		// Pure ML-DSA has no OpenSSH private key format, so it is written as
+		// PKCS#8. The hybrid ML-DSA-44 and Ed25519 key uses the OpenSSH format.
+		if sshutil.SupportsOpenSSHPrivateKey(priv) {
+			opts = append(opts, pemutil.WithOpenSSH(true))
 		}
 		switch {
 		case noPassword && insecure:
@@ -501,7 +503,11 @@ func certificateAction(ctx *cli.Context) error {
 	// Write Add User keys and certs
 	if isAddUser && resp.AddUserCertificate != nil {
 		id := provisioner.SanitizeSSHUserPrincipal(subject) + "-provisioner"
-		if _, err := pemutil.Serialize(auPriv, pemutil.WithOpenSSH(true), pemutil.ToFile(baseName+"-provisioner", 0o600)); err != nil {
+		auOpts := []pemutil.Options{pemutil.ToFile(baseName+"-provisioner", 0o600)}
+		if sshutil.SupportsOpenSSHPrivateKey(auPriv) {
+			auOpts = append(auOpts, pemutil.WithOpenSSH(true))
+		}
+		if _, err := pemutil.Serialize(auPriv, auOpts...); err != nil {
 			return err
 		}
 		if err := fileutil.WriteFile(baseName+"-provisioner.pub", marshalPublicKey(sshAuPub, id), 0o644); err != nil {

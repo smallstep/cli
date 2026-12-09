@@ -146,7 +146,7 @@ func loginAction(ctx *cli.Context) error {
 		return err
 	}
 
-	kty, curve, size, err := utils.GetKeyDetailsFromCLI(ctx, insecure, "kty", "curve", "size")
+	kty, curve, size, err := utils.GetKeyDetailsFromCLI(ctx, insecure, "kty", "curve", "size", "ML-DSA-44-ED25519")
 	if err != nil {
 		return err
 	}
