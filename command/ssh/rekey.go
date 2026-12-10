@@ -19,6 +19,7 @@ import (
 	"go.step.sm/crypto/pemutil"
 
 	"github.com/smallstep/cli/flags"
+	"github.com/smallstep/cli/internal/sshutil"
 	"github.com/smallstep/cli/utils/cautils"
 )
 
@@ -154,9 +155,10 @@ func rekeyAction(ctx *cli.Context) error {
 	}
 
 	// Private key (with password unless --no-password --insecure)
-	opts := []pemutil.Options{
-		pemutil.WithOpenSSH(true),
-		pemutil.ToFile(newKeyFile, 0o600),
+	opts := []pemutil.Options{pemutil.ToFile(newKeyFile, 0o600)}
+	// ML-DSA has no OpenSSH private key format, so it is written as PKCS#8.
+	if sshutil.SupportsOpenSSHPrivateKey(priv) {
+		opts = append(opts, pemutil.WithOpenSSH(true))
 	}
 	switch {
 	case noPassword && insecure:
