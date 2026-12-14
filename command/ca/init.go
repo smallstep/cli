@@ -22,6 +22,7 @@ import (
 	"github.com/smallstep/cli-utils/step"
 	"github.com/smallstep/cli-utils/ui"
 	"go.step.sm/crypto/kms"
+	kmsapi "go.step.sm/crypto/kms/apiv1"
 	_ "go.step.sm/crypto/kms/azurekms" // enable azurekms
 	"go.step.sm/crypto/pemutil"
 
@@ -42,7 +43,8 @@ func initCommand() cli.Command {
 [**--admin-subject**=<string>] [**--provisioner-password-file**=<file>]
 [**--password-file**=<file>] [**--ra**=<type>] [**--kms**=<type>]
 [**--with-ca-url**=<url>] [**--no-db**] [**--remote-management**]
-[**--acme**] [**--context**=<name>] [**--profile**=<name>] [**--authority**=<name>]`,
+[**--acme**] [**--kty**=<kty>] [**--crv**=<curve>]
+[**--context**=<name>] [**--profile**=<name>] [**--authority**=<name>]`,
 		Description: `**step ca init** command initializes a public key infrastructure (PKI) to be
  used by the Certificate Authority.`,
 		Flags: []cli.Flag{
@@ -209,6 +211,41 @@ Cloud.`,
 				Name:  "acme",
 				Usage: `Create a default ACME provisioner. Defaults to false.`,
 			},
+			cli.StringFlag{
+				Name: "kty",
+				Usage: `The <kty> of the root, intermediate, and SSH signing keys.
+If unset, default is EC.
+
+: <kty> is a case-sensitive string and must be one of:
+
+    **EC**
+    :  Create an **elliptic curve** key pair
+
+    **OKP**
+    :  Create an octet key pair (for **"Ed25519"** curve)
+
+    **RSA**
+    :  Create an **RSA** key pair`,
+			},
+			cli.StringFlag{
+				Name: "crv, curve",
+				Usage: `The elliptic <curve> of the root, intermediate, and SSH signing keys.
+If unset, default is P-384 for EC keys and Ed25519 for OKP keys.
+
+: <curve> is a case-sensitive string and must be one of:
+
+    **P-256**
+    :  NIST P-256 Curve
+
+    **P-384**
+    :  NIST P-384 Curve
+
+    **P-521**
+    :  NIST P-521 Curve
+
+    **Ed25519**
+    :  Ed25519 Curve`,
+			},
 			flags.AdminSubject,
 			flags.ContextProfile,
 			flags.ContextAuthority,
@@ -236,6 +273,11 @@ func initAction(ctx *cli.Context) (err error) {
 	enableRemoteManagement := ctx.Bool("remote-management")
 	addDefaultACMEProvisioner := ctx.Bool("acme")
 	firstSuperAdminSubject := ctx.String("admin-subject")
+
+	signatureAlgorithm, err := keySignatureAlgorithm(ctx.String("kty"), ctx.String("crv"))
+	if err != nil {
+		return err
+	}
 
 	switch {
 	case root != "" && key == "":
@@ -306,7 +348,9 @@ func initAction(ctx *cli.Context) (err error) {
 	var name, org, resource string
 	var casOptions apiv1.Options
 	var deploymentType pki.DeploymentType
-	var pkiOpts []pki.Option
+	pkiOpts := []pki.Option{
+		pki.WithSignatureAlgorithm(signatureAlgorithm),
+	}
 	switch ra {
 	case apiv1.CloudCAS:
 		var create bool
@@ -866,4 +910,37 @@ func allEmpty(parts []string) bool {
 		}
 	}
 	return true
+}
+
+// keySignatureAlgorithm returns the KMS signature algorithm used to create the
+// root, intermediate, and SSH signing keys from the given key type and curve.
+// It defaults to ECDSA with P-384 and SHA-384.
+func keySignatureAlgorithm(kty, crv string) (kmsapi.SignatureAlgorithm, error) {
+	switch kty {
+	case "", "EC":
+		switch crv {
+		case "", "P-384":
+			return kmsapi.ECDSAWithSHA384, nil
+		case "P-256":
+			return kmsapi.ECDSAWithSHA256, nil
+		case "P-521":
+			return kmsapi.ECDSAWithSHA512, nil
+		default:
+			return 0, errors.Errorf("invalid value '%s' for flag '--crv'; options are P-256, P-384, or P-521", crv)
+		}
+	case "OKP":
+		switch crv {
+		case "", "Ed25519":
+			return kmsapi.PureEd25519, nil
+		default:
+			return 0, errors.Errorf("invalid value '%s' for flag '--crv'; options are Ed25519", crv)
+		}
+	case "RSA":
+		if crv != "" {
+			return 0, errors.New("flag '--crv' is incompatible with '--kty RSA'")
+		}
+		return kmsapi.SHA256WithRSA, nil
+	default:
+		return 0, errors.Errorf("invalid value '%s' for flag '--kty'; options are EC, OKP, or RSA", kty)
+	}
 }
