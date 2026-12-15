@@ -28,6 +28,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Allow `step crypto jwk public` and `step crypto jwk thumbprint` to read the
   JWK from a file passed as an argument, in addition to STDIN
   (smallstep/cli#1742).
+- Add `--kty` and `--crv` flags to `step ca init` to choose the key type of the
+  root, intermediate, and SSH signing keys (smallstep/certificates#2872).
 
 ### Changed
 
@@ -44,6 +46,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   whose size does not match their algorithm, including keys created without
   `--size` for A128KW, A192KW, A128GCMKW, or A192GCMKW, are now rejected by
   `step crypto jwe decrypt` (smallstep/cli#1732, smallstep/crypto#1157).
+- `step ca init` now creates the root, intermediate, and SSH signing keys using
+  ECDSA with P-384 instead of P-256 by default. Use `--crv P-256` to keep the
+  previous behavior (smallstep/certificates#2872).
 
 ### Deprecated
 

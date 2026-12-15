@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"testing"
 
+	kmsapi "go.step.sm/crypto/kms/apiv1"
 	_ "go.step.sm/crypto/kms/azurekms"
 )
 
@@ -115,6 +116,41 @@ func Test_processDNSValue(t *testing.T) {
 			}
 			if !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("processDNSValue() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func Test_keySignatureAlgorithm(t *testing.T) {
+	tests := []struct {
+		name    string
+		kty     string
+		crv     string
+		want    kmsapi.SignatureAlgorithm
+		wantErr bool
+	}{
+		{"ok/default", "", "", kmsapi.ECDSAWithSHA384, false},
+		{"ok/EC", "EC", "", kmsapi.ECDSAWithSHA384, false},
+		{"ok/EC-P-256", "EC", "P-256", kmsapi.ECDSAWithSHA256, false},
+		{"ok/EC-P-384", "EC", "P-384", kmsapi.ECDSAWithSHA384, false},
+		{"ok/EC-P-521", "EC", "P-521", kmsapi.ECDSAWithSHA512, false},
+		{"ok/P-256", "", "P-256", kmsapi.ECDSAWithSHA256, false},
+		{"ok/OKP", "OKP", "", kmsapi.PureEd25519, false},
+		{"ok/OKP-Ed25519", "OKP", "Ed25519", kmsapi.PureEd25519, false},
+		{"ok/RSA", "RSA", "", kmsapi.SHA256WithRSA, false},
+		{"fail/kty", "oct", "", 0, true},
+		{"fail/EC-crv", "EC", "Ed25519", 0, true},
+		{"fail/OKP-crv", "OKP", "P-256", 0, true},
+		{"fail/RSA-crv", "RSA", "P-256", 0, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := keySignatureAlgorithm(tt.kty, tt.crv)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("keySignatureAlgorithm() error = %v, wantErr %v", err, tt.wantErr)
+			}
+			if got != tt.want {
+				t.Errorf("keySignatureAlgorithm() = %v, want %v", got, tt.want)
 			}
 		})
 	}
