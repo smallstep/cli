@@ -14,6 +14,22 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Added
 
+### Changed
+
+### Deprecated
+
+### Removed
+
+### Fixed
+
+### Security
+
+---
+
+## [0.31.1] - 2026-12-15
+
+### Added
+
 - Support for inspecting certificates with post-quantum algorithms ML-DSA and
   SLH-DSA (smallstep/certinfo#69).
 - Show the enrollment time in the `Step Managed Device` extension of a
@@ -70,6 +86,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   (smallstep/cli#1742).
 - Fix the use of ML-DSA keys in a KMS to sign tokens, which failed with
   `unsupported key type *mldsa.PublicKey` (smallstep/cli#1742).
+- Widen the Key ID column in `step ca acme eab list` and `step ca acme eab add`
+  so UUID key IDs no longer run into the provisioner name (smallstep/cli#1733).
 
 ### Security
 
