@@ -25,7 +25,7 @@ func inspectCommand() cli.Command {
 		Name:   "inspect",
 		Action: cli.ActionFunc(inspectAction),
 		Usage:  `print certificate or CSR details in human readable format`,
-		UsageText: `**step certificate inspect** <crt-file>
+		UsageText: `**step certificate inspect** <crt-file> [<crt-file>...]
 [**--bundle**] [**--short**] [**--format**=<format>] [**--roots**=<root-bundle>]
 [**--servername**=<servername>]`,
 		Description: `**step certificate inspect** prints the details of the
@@ -37,10 +37,15 @@ If crt-file contains multiple certificates (i.e., it is a certificate "bundle")
 the first certificate in the bundle will be output. Pass the --bundle option to
 print all certificates in the order in which they appear in the bundle.
 
+Multiple local crt-files may be given; the first certificate in each file will
+be output, or all certificates in each file when --bundle is passed, in the
+order in which the files are given. Inspecting multiple remote certificates or
+multiple CSRs in a single invocation is not supported.
+
 ## POSITIONAL ARGUMENTS
 
 <crt-file>
-:  Path to a certificate or certificate signing request (CSR) to inspect. A hyphen ("-") indicates STDIN as <crt-file>.
+:  Path to a certificate or certificate signing request (CSR) to inspect. A hyphen ("-") indicates STDIN as <crt-file>. Additional local certificate files may follow the first <crt-file>.
 
 ## EXIT CODES
 
@@ -56,6 +61,11 @@ $ step certificate inspect ./certificate.crt
 Inspect a local certificate bundle (default to text format):
 '''
 $ step certificate inspect ./certificate-bundle.crt --bundle
+'''
+
+Inspect multiple local certificates:
+'''
+$ step certificate inspect ./leaf.crt ./intermediate.crt
 '''
 
 Inspect a local certificate in json format:
@@ -182,10 +192,6 @@ debugging invalid certificates remotely.`,
 }
 
 func inspectAction(ctx *cli.Context) error {
-	if err := errs.MinMaxNumberOfArguments(ctx, 0, 1); err != nil {
-		return err
-	}
-
 	var (
 		crtFile    = ctx.Args().Get(0)
 		bundle     = ctx.Bool("bundle")
@@ -206,6 +212,14 @@ func inspectAction(ctx *cli.Context) error {
 	}
 	if short && (format == "json" || format == "pem") {
 		return errs.IncompatibleFlagWithFlag(ctx, "short", "format "+format)
+	}
+
+	if len(ctx.Args()) > 1 {
+		crts, err := readCertificatesFromFiles(ctx.Args(), bundle)
+		if err != nil {
+			return err
+		}
+		return inspectCertificates(ctx, crts, os.Stdout)
 	}
 
 	switch addr, isURL, err := trimURL(crtFile); {
@@ -244,6 +258,41 @@ func inspectAction(ctx *cli.Context) error {
 			return inspectCertificates(ctx, crts[:1], os.Stdout)
 		}
 	}
+}
+
+// readCertificatesFromFiles reads certificates from multiple local files, in
+// order. Without bundle, only the first certificate in each file is returned;
+// with bundle, every certificate in each file is returned. Remote URLs and
+// CSRs are only supported when inspecting a single input.
+func readCertificatesFromFiles(crtFiles []string, bundle bool) ([]*x509.Certificate, error) {
+	var crts []*x509.Certificate
+	for _, crtFile := range crtFiles {
+		if _, isURL, err := trimURL(crtFile); err != nil {
+			return nil, err
+		} else if isURL {
+			return nil, errors.Errorf("inspecting multiple remote certificates is not supported: %s", crtFile)
+		}
+
+		b, err := utils.ReadFile(crtFile)
+		if err != nil {
+			return nil, errors.Wrapf(err, "error reading file %s", crtFile)
+		}
+
+		fileCrts, err := pemutil.ParseCertificateBundle(b)
+		if err != nil {
+			var pemError *pemutil.InvalidPEMError
+			if errors.As(err, &pemError) && pemError.Type == pemutil.PEMTypeCertificate {
+				return nil, errors.Errorf("file %s does not contain any valid CERTIFICATE blocks; inspecting multiple CSRs is not supported", crtFile)
+			}
+			return nil, fmt.Errorf("error parsing %s: %w", crtFile, err)
+		}
+		if bundle {
+			crts = append(crts, fileCrts...)
+		} else {
+			crts = append(crts, fileCrts[0])
+		}
+	}
+	return crts, nil
 }
 
 func inspectCertificates(ctx *cli.Context, crts []*x509.Certificate, w io.Writer) error {

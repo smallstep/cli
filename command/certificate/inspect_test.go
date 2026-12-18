@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"flag"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/urfave/cli"
@@ -138,4 +140,39 @@ func TestInspectCertificateRequest(t *testing.T) {
 		})
 	}
 
+}
+
+func TestReadCertificatesFromFiles(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name string, data []byte) string {
+		path := filepath.Join(dir, name)
+		assert.FatalError(t, os.WriteFile(path, data, 0o600))
+		return path
+	}
+	// bundle.crt contains the same certificate twice.
+	single := write("single.crt", pemData)
+	bundleFile := write("bundle.crt", append(append([]byte{}, pemData...), pemData...))
+	csrFile := write("foo.csr", csrPEMData)
+
+	// Without --bundle, only the first certificate in each file is returned.
+	crts, err := readCertificatesFromFiles([]string{single, bundleFile}, false)
+	assert.NoError(t, err)
+	assert.Equals(t, 2, len(crts))
+
+	// With --bundle, every certificate in each file is returned, in order.
+	crts, err = readCertificatesFromFiles([]string{single, bundleFile}, true)
+	assert.NoError(t, err)
+	assert.Equals(t, 3, len(crts))
+
+	// Remote URLs are not supported with multiple inputs.
+	_, err = readCertificatesFromFiles([]string{single, "https://smallstep.com"}, false)
+	assert.Error(t, err)
+
+	// CSRs are not supported with multiple inputs.
+	_, err = readCertificatesFromFiles([]string{single, csrFile}, false)
+	assert.Error(t, err)
+
+	// A missing file is an error.
+	_, err = readCertificatesFromFiles([]string{single, filepath.Join(dir, "missing.crt")}, false)
+	assert.Error(t, err)
 }
