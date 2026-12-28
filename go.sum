@@ -797,8 +797,8 @@ go.opentelemetry.io/otel/sdk/metric v1.47.0 h1:lfISg2j93VT6yqdk9OfUaZmw/GfcZqCCV
 go.opentelemetry.io/otel/sdk/metric v1.47.0/go.mod h1:ypLp+mW1Nt2x+Szt3b5/i1syodyts49lMOwxpDI3VGw=
 go.opentelemetry.io/otel/trace v1.47.0 h1:JOjX/Oci8K94QHddo+bbfya/Ai/nf6/dt9ZfrFNWSrM=
 go.opentelemetry.io/otel/trace v1.47.0/go.mod h1:jNaSLa2PZEYFG6fRjJABAu+bw4FS08uDmPg28lTghu0=
-go.step.sm/crypto v0.96.0 h1:1A86XCwlc2Bap0XebIwdM3InUSGlTiENzKBbT0WRhsQ=
-go.step.sm/crypto v0.96.0/go.mod h1:vvW9IzHBAt7xNuDxS6nmlBRPJiyIJznUJ71jMTqFP2M=
+go.step.sm/crypto v0.96.1 h1:CHopwxGl/DfrAaCEPQDJywt+/XmBP7gLHBN8wtwsSWw=
+go.step.sm/crypto v0.96.1/go.mod h1:kWjFWMlZvuoePF8P0TTo17w9r/stKNKmuzLDtQv7L24=
 go.uber.org/goleak v1.3.0 h1:2K3zAYmnTNqV73imy9J1T3WC+gmCePx2hEGkimedGto=
 go.uber.org/goleak v1.3.0/go.mod h1:CoHD4mav9JJNrW/WLlf7HGZPjdw8EucARQHekz1X6bE=
 go.uber.org/mock v0.6.0 h1:hyF9dfmbgIX5EfOdasqLsWD6xqpNZlXblLB/Dbnwv3Y=
