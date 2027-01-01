@@ -69,5 +69,5 @@ specific version of a dependency can be specified by adding it to the `go.mod`
 file.
 
 To remove a dependency, simply remove it from the codebase and any mention of it
-in the `go.mod` file and run `go mod tidy` which will remove it from the the
+in the `go.mod` file and run `go mod tidy` which will remove it from the
 `go.sum` file.
