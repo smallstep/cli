@@ -55,16 +55,21 @@ func LookPath(name string) (string, error) {
 // it to complete.
 func Run(ctx *cli.Context, file string) error {
 	args := ctx.Args()
+	return RunArgs(file, args[1:]...)
+}
+
+// RunArgs starts the given plugin with args and waits for it to complete.
+func RunArgs(file string, args ...string) error {
 	cmdName := file
 
 	// if running on Windows and (likely) a PowerShell script, invoke powershell
 	// with the arguments instead of the plugin file directly.
 	if runtime.GOOS == "windows" && strings.ToLower(filepath.Ext(file)) == ".ps1" {
 		cmdName = "powershell"
-		args = append([]string{args[0], "-noprofile", "-nologo", file}, args[1:]...)
+		args = append([]string{"-noprofile", "-nologo", file}, args...)
 	}
 
-	cmd := exec.Command(cmdName, args[1:]...)
+	cmd := exec.Command(cmdName, args...)
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr

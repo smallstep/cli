@@ -122,7 +122,7 @@ func newApp(stdout, stderr io.Writer) *cli.App {
 	app.HelpName = stepAppName // "step" by default
 	app.Usage = "plumbing for distributed systems"
 	app.Version = step.Version()
-	app.Commands = command.Retrieve()
+	app.Commands = wrapHelpCommand(command.Retrieve())
 	app.Flags = append(app.Flags, cli.HelpFlag)
 	app.EnableBashCompletion = true
 	app.Copyright = fmt.Sprintf("(c) 2018-%d Smallstep Labs, Inc.", time.Now().Year())
@@ -140,9 +140,8 @@ func newApp(stdout, stderr io.Writer) *cli.App {
 			if file, err := plugin.LookPath(name); err == nil {
 				return plugin.Run(ctx, file)
 			}
-			if u := plugin.GetURL(name); u != "" {
-				//nolint:staticcheck // this is a top level error - capitalization is ok
-				return fmt.Errorf("The plugin %q was not found on this system.\nDownload it from %s", name, u)
+			if err := pluginNotFoundError(name); err != nil {
+				return err
 			}
 			return cli.ShowCommandHelp(ctx, name)
 		}
@@ -154,6 +153,46 @@ func newApp(stdout, stderr io.Writer) *cli.App {
 	app.ErrWriter = stderr
 
 	return app
+}
+
+// wrapHelpCommand lets "step help <plugin>" delegate to the plugin's help
+// command while preserving the built-in help command behavior.
+func wrapHelpCommand(cmds []cli.Command) []cli.Command {
+	cmds = append([]cli.Command(nil), cmds...)
+	for i := range cmds {
+		if cmds[i].Name != "help" {
+			continue
+		}
+		helpAction := cmds[i].Action
+		cmds[i].Action = func(ctx *cli.Context) error {
+			if args := ctx.Args(); args.Present() &&
+				!ctx.IsSet("http") && !ctx.IsSet("html") && !ctx.IsSet("markdown") && !ctx.IsSet("report") {
+				name := args.First()
+				if ctx.App.Command(name) == nil {
+					if file, err := plugin.LookPath(name); err == nil {
+						pluginArgs := append([]string{"help"}, args.Tail()...)
+						return plugin.RunArgs(file, pluginArgs...)
+					}
+					if err := pluginNotFoundError(name); err != nil {
+						return err
+					}
+				}
+			}
+			return cli.HandleAction(helpAction, ctx)
+		}
+		break
+	}
+	return cmds
+}
+
+// pluginNotFoundError returns the download hint for a known plugin that is
+// not installed, or nil for an unknown plugin.
+func pluginNotFoundError(name string) error {
+	if u := plugin.GetURL(name); u != "" {
+		//nolint:staticcheck // this is a top level error - capitalization is ok
+		return fmt.Errorf("The plugin %q was not found on this system.\nDownload it from %s", name, u)
+	}
+	return nil
 }
 
 func panicHandler() {

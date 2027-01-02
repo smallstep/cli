@@ -85,7 +85,7 @@ Plugins must be available in your `$PATH` or in the `$STEPPATH/plugins`
 directory (that's `$HOME/.step/plugins`, by default).
 
 When you run `step <name>`, the CLI will automatically execute the corresponding
-plugin, if found.
+plugin, if found. Running `step help <name>` runs the plugin's `help` command.
 
 Some known plugins include:
 
